@@ -1,4 +1,4 @@
-﻿/*
+/*
  * project.c
  *
  * Created: 11.11.2026 16.36.14
@@ -327,16 +327,27 @@ int main(void)
 			// set power down sleep mode for maximum energy saving
 			// using these macros from sleep.h instead of setting bits in registers
 			set_sleep_mode(SLEEP_MODE_PWR_DOWN);
-			// set sleep enable bit 
-			sleep_enable();
-			while (!(PIND & (1 << PD3)))
+						
+			while (1)
 			{
-				// Execute CPU SLEEP assembly instruction
-				sleep_cpu();
-				// give C1 time to charge
-				_delay_ms(10);
+				// prevent race condition by keeping sleep atomic
+				cli();
+				if (!(PIND & (1 << PD3)))
+				{
+					// set sleep enable bit
+					sleep_enable();
+					sei();
+					// Execute CPU SLEEP assembly instruction
+					sleep_cpu();
+					sleep_disable();			
+					// give C1 time to charge
+					_delay_ms(10);
+					continue;
+				}
+				// safe fallback global interrupt enable
+				sei();
+				break;
 			}
-			sleep_disable();
 			// connect timers to output devices once switch is connected to VCC 
 			TCCR0A |= (1 << COM0A1);
 			TCCR1A |= (1 << COM1A0);
@@ -346,7 +357,9 @@ int main(void)
 		// As clk_IO and clk_ADC remain active, sounder, LED, ADC, and USART stay usable
 		// This saves massive amount of energy since dispatcher needs very little CPU time to complete the tasks
 		set_sleep_mode(SLEEP_MODE_IDLE); 
+		cli();
 		sleep_enable(); 
+		sei();
 		sleep_cpu();
 		sleep_disable();
     }
